@@ -1,0 +1,6 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const src=fs.readFileSync(require('node:path').join(__dirname,'online.js'),'utf8');
+const code=src.slice(src.indexOf('function disconnectLocal'),src.indexOf('$("createRoom").onclick'));
+function mock(){let handler,err,off=0;const nodes={roomStart:{classList:{add(){}}},roomDetail:{}};const c=vm.createContext({unsubscribe:null,room:null,seat:0,history:{replaceState(){}},location:{pathname:'/',search:''},$:id=>nodes[id],status:m=>c.message=m,samePlayer:p=>p.uid==='me',roomPath:v=>v,onValue:(ref,cb,e)=>{handler=cb;err=e;return()=>off++}});vm.runInContext(code,c);return{c,emit:s=>handler({val:()=>s}),error:e=>err(e),off:()=>off}}
+test('deleted room disconnects local session, clears authority and message listener',()=>{const {c,emit,off}=mock();c.listen('ABC123');emit(null);assert.equal(c.room,null);assert.equal(c.seat,-1);assert.equal(off(),1);assert.match(c.message,/삭제/)});
+test('lost seat and denied subscription disconnect without writing any database record',()=>{const {c,emit,error,off}=mock();c.listen('ABC123');emit({players:{0:{uid:'other'}}});assert.equal(c.room,null);assert.equal(c.seat,-1);c.listen('DEF456');error({code:'PERMISSION_DENIED'});assert.equal(c.room,null);assert.match(c.message,/PERMISSION_DENIED/);assert.equal(off(),2)});
